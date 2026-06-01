@@ -1,0 +1,920 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Rock-Paper-Scissors with Threads — CSCI 310 Project</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600&family=Outfit:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+
+:root{
+  --vir:#609078;             /* requested theme colour: Viridian */
+  --vir-bright:#8fc4a6;
+  --vir-light:#b6e0c7;
+  --vir-deep:#3c6450;
+  --vir-glow:rgba(96,144,120,.34);
+  --bg0:#0a1410;
+  --bg1:#0f1d17;
+  --bg2:#07100c;
+  --panel:rgba(96,144,120,.07);
+  --panel-strong:rgba(96,144,120,.14);
+  --line:rgba(143,196,166,.22);
+  --line-soft:rgba(143,196,166,.12);
+  --text:#eaf4ee;
+  --muted:#a9c3b6;
+  --soft:#6f8a7d;
+  --term-bg:#05100b;
+  --ok:#7fe6a6;
+  --warn:#e8c873;
+  --amber:#e0a96b;
+  --code-kw:#8fc4a6;
+  --code-str:#cfe8b6;
+  --code-com:#5f7a6d;
+  --code-num:#e8c873;
+  --code-fn:#7fd0c4;
+  --code-pp:#9fd6b0;
+  --radius:13px;
+  --shadow:0 24px 60px rgba(0,0,0,.55);
+  --mono:"IBM Plex Mono",ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+  --display:"Fraunces","Spectral",Georgia,serif;
+  --body:"Outfit",ui-sans-serif,system-ui,-apple-system,sans-serif;
+}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0;overflow:hidden}
+body{
+  color:var(--text);
+  font-family:var(--body);
+  background:
+    radial-gradient(circle at 16% -8%, rgba(96,144,120,.24), transparent 40%),
+    radial-gradient(circle at 90% 6%, rgba(60,100,80,.20), transparent 36%),
+    radial-gradient(circle at 55% 112%, rgba(143,196,166,.12), transparent 44%),
+    linear-gradient(160deg,var(--bg0) 0%, var(--bg1) 50%, var(--bg2) 100%);
+}
+button{font:inherit;color:inherit;cursor:pointer}
+body::after{
+  content:"";position:fixed;inset:0;pointer-events:none;opacity:.04;z-index:9;
+  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+}
+
+.deck{height:100vh;display:grid;grid-template-rows:1fr auto}
+.slides{position:relative;min-height:0}
+.slide{
+  position:absolute;inset:0;
+  padding:clamp(22px,3.6vw,52px) clamp(26px,4.4vw,68px);
+  display:grid;grid-template-rows:auto 1fr;gap:18px;
+  opacity:0;pointer-events:none;
+  transform:translateX(30px) scale(.99);
+  transition:opacity .3s ease, transform .3s ease;
+  overflow:hidden;
+}
+.slide.active{opacity:1;pointer-events:auto;transform:none}
+
+.slide-head{display:flex;align-items:flex-start;justify-content:space-between;gap:24px;
+  border-bottom:1px solid var(--line);padding-bottom:14px}
+.kicker{margin:0 0 7px;color:var(--vir-bright);font-size:12.5px;font-weight:600;
+  letter-spacing:.22em;text-transform:uppercase;font-family:var(--mono);
+  display:flex;align-items:center;gap:9px}
+.kicker::before{content:"";width:22px;height:2px;background:var(--vir-bright);border-radius:2px}
+h1,h2,h3{margin:0;letter-spacing:-.01em}
+h1{font-family:var(--display);font-weight:600;font-size:clamp(40px,6.2vw,82px);line-height:.98;max-width:19ch}
+h2{font-family:var(--display);font-weight:600;font-size:clamp(27px,3.4vw,46px);line-height:1.04}
+h3{font-family:var(--body);font-weight:600;font-size:clamp(16px,1.7vw,21px)}
+p{margin:0;color:var(--muted);font-size:clamp(14.5px,1.25vw,18px);line-height:1.5}
+.slide-no{color:var(--soft);font-weight:600;font-size:14px;white-space:nowrap;font-family:var(--mono)}
+
+.content{min-height:0;display:grid;gap:16px;align-content:start;overflow:auto;padding-right:4px}
+.content::-webkit-scrollbar{width:8px}
+.content::-webkit-scrollbar-thumb{background:var(--line);border-radius:8px}
+.center{align-content:center}
+.two{grid-template-columns:1fr 1fr}
+.split-code{grid-template-columns:1.02fr .98fr;align-content:stretch;overflow:hidden}
+.split-code > .grid{min-height:0;overflow:hidden;display:grid;grid-template-rows:1fr}
+.codecol{display:grid;grid-template-rows:minmax(0,1.35fr) auto minmax(0,1fr);gap:12px;min-height:0;overflow:hidden}
+.codecol.with-input{grid-template-rows:minmax(0,1.1fr) auto minmax(0,.92fr)}
+.codecol .code-wrap{min-height:0}
+.codecol .term{min-height:0}
+.three{grid-template-columns:repeat(3,1fr)}
+
+.panel{border:1px solid var(--line);background:var(--panel);border-radius:var(--radius);
+  padding:18px 20px;box-shadow:var(--shadow);position:relative;overflow:hidden}
+.panel.glow{box-shadow:0 0 0 1px var(--line),0 22px 50px var(--vir-glow)}
+.panel h3{margin-bottom:8px}
+.panel .lead{color:var(--vir-bright);font-weight:600}
+
+.tag{display:inline-flex;align-items:center;gap:6px;font-family:var(--mono);
+  font-size:11.5px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;
+  color:var(--vir-bright);background:var(--panel-strong);
+  border:1px solid var(--line);border-radius:999px;padding:4px 11px}
+.big-num{font-family:var(--display);font-size:clamp(34px,5vw,60px);font-weight:600;
+  color:var(--vir-bright);line-height:1}
+.unit{color:var(--muted);font-size:15px;font-weight:500;font-family:var(--body)}
+
+ul.clean{list-style:none;margin:0;padding:0;display:grid;gap:11px}
+ul.clean li{display:flex;gap:11px;color:var(--muted);font-size:clamp(14px,1.2vw,17.5px);line-height:1.45}
+ul.clean li::before{content:"";flex:none;width:8px;height:8px;margin-top:8px;border-radius:2px;
+  background:var(--vir-bright);box-shadow:0 0 10px var(--vir-glow)}
+ul.clean li b,ul.clean li strong{color:var(--text);font-weight:600}
+
+code.inl{font-family:var(--mono);font-size:.9em;color:var(--vir-bright);
+  background:var(--panel-strong);border:1px solid var(--line-soft);border-radius:6px;padding:1px 6px}
+
+.code-wrap{display:flex;flex-direction:column;min-height:0;border-radius:var(--radius);
+  overflow:hidden;border:1px solid var(--line);background:var(--term-bg);box-shadow:var(--shadow)}
+.code-bar{display:flex;align-items:center;gap:8px;padding:9px 14px;
+  background:linear-gradient(180deg,rgba(96,144,120,.16),rgba(96,144,120,.05));
+  border-bottom:1px solid var(--line-soft)}
+.dot{width:11px;height:11px;border-radius:50%}
+.dot.r{background:#e07a7a}.dot.y{background:#e8c873}.dot.g{background:#7fe6a6}
+.code-file{margin-left:8px;font-family:var(--mono);font-size:12.5px;color:var(--muted)}
+.code-actions{margin-left:auto;display:flex;gap:8px}
+.btn{font-family:var(--mono);font-size:12.5px;font-weight:600;letter-spacing:.03em;
+  border:1px solid var(--line);background:var(--panel-strong);color:var(--vir-bright);
+  border-radius:8px;padding:6px 13px;transition:all .16s ease;display:inline-flex;align-items:center;gap:7px}
+.btn:hover{background:var(--vir);color:#06120c;border-color:var(--vir);box-shadow:0 0 16px var(--vir-glow)}
+.btn.run{background:var(--vir);color:#06120c;border-color:var(--vir)}
+.btn.run:hover{background:var(--vir-bright)}
+.btn:disabled{opacity:.5;cursor:wait}
+.btn .play{font-size:11px}
+
+pre.code{margin:0;padding:15px 17px;overflow:auto;flex:1;min-height:0;
+  font-family:var(--mono);font-size:13px;line-height:1.55;color:#e3efe8;white-space:pre;tab-size:4}
+pre.code::-webkit-scrollbar{width:9px;height:9px}
+pre.code::-webkit-scrollbar-thumb{background:var(--line);border-radius:8px}
+.code-small pre.code{font-size:12px;line-height:1.5}
+
+.tok-kw{color:var(--code-kw);font-weight:600}
+.tok-str{color:var(--code-str)}
+.tok-com{color:var(--code-com);font-style:italic}
+.tok-num{color:var(--code-num)}
+.tok-fn{color:var(--code-fn)}
+.tok-pp{color:var(--code-pp)}
+
+.term{display:flex;flex-direction:column;min-height:0;border-radius:var(--radius);
+  overflow:hidden;border:1px solid var(--line);background:var(--term-bg);box-shadow:var(--shadow)}
+.term-bar{display:flex;align-items:center;gap:8px;padding:9px 14px;
+  background:rgba(96,144,120,.1);border-bottom:1px solid var(--line-soft)}
+.term-title{font-family:var(--mono);font-size:12.5px;color:var(--muted);margin-left:6px}
+.term-status{margin-left:auto;font-family:var(--mono);font-size:11.5px;color:var(--soft)}
+.term-status.running{color:var(--warn)}
+.term-status.done{color:var(--ok)}
+pre.term-out{margin:0;padding:15px 17px;flex:1;min-height:0;overflow:auto;
+  font-family:var(--mono);font-size:13.5px;line-height:1.6;color:#e3efe8;white-space:pre-wrap}
+pre.term-out::-webkit-scrollbar{width:9px}
+pre.term-out::-webkit-scrollbar-thumb{background:var(--line);border-radius:8px}
+.term-out .prompt{color:var(--vir-bright)}
+.term-out .ok{color:var(--ok)}
+.term-out .dim{color:var(--soft)}
+.cursor-blink{display:inline-block;width:9px;height:16px;background:var(--vir-bright);
+  vertical-align:text-bottom;animation:blink 1s steps(1) infinite}
+@keyframes blink{50%{opacity:0}}
+
+.io-input{width:100%;font-family:var(--mono);font-size:13px;color:var(--text);
+  background:var(--term-bg);border:1px solid var(--line);border-radius:8px;padding:9px 11px;resize:none;line-height:1.5}
+.io-input:focus{outline:none;border-color:var(--vir-bright);box-shadow:0 0 0 3px var(--vir-glow)}
+.io-label{font-family:var(--mono);font-size:11.5px;color:var(--soft);
+  text-transform:uppercase;letter-spacing:.08em;margin-bottom:6px;display:block}
+
+table.cmp{width:100%;border-collapse:collapse;font-size:clamp(13px,1.1vw,16px)}
+table.cmp th,table.cmp td{padding:10px 14px;text-align:left;border-bottom:1px solid var(--line-soft)}
+table.cmp thead th{color:var(--vir-bright);font-family:var(--mono);font-size:12px;
+  text-transform:uppercase;letter-spacing:.07em;font-weight:600;border-bottom:1px solid var(--line)}
+table.cmp tbody tr:hover{background:var(--panel)}
+table.cmp td.fr{font-weight:600;color:var(--text);font-family:var(--mono)}
+table.cmp td.num{font-family:var(--mono);color:var(--vir-bright)}
+.bigo{font-family:var(--mono);color:var(--vir-bright);font-weight:600}
+
+.title-slide{display:grid;place-content:center;text-align:center;gap:22px;grid-template-rows:none}
+.title-slide .brandline{display:flex;align-items:center;justify-content:center;gap:14px;
+  font-family:var(--mono);font-size:13px;letter-spacing:.2em;text-transform:uppercase;color:var(--vir-bright)}
+.title-slide .brandline span{width:40px;height:1px;background:var(--vir-bright)}
+.title-slide h1{font-size:clamp(44px,8vw,104px);margin:0 auto;max-width:none;
+  background:linear-gradient(120deg,#fff 8%,var(--vir-light) 50%,var(--vir) 100%);
+  -webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent}
+.title-slide .sub{color:var(--muted);font-size:clamp(16px,1.8vw,23px);max-width:56ch;margin:0 auto}
+.title-meta{display:flex;gap:14px;justify-content:center;flex-wrap:wrap;margin-top:6px}
+.title-hint{margin-top:10px;font-family:var(--mono);font-size:12.5px;color:var(--soft)}
+.title-hint kbd{font-family:var(--mono);background:var(--panel-strong);border:1px solid var(--line);
+  border-radius:5px;padding:2px 7px;color:var(--vir-bright);font-size:11.5px}
+
+.kv{display:flex;justify-content:space-between;gap:10px;padding:7px 0;border-bottom:1px solid var(--line-soft);font-size:14.5px}
+.kv:last-child{border-bottom:none}
+.kv .k{color:var(--muted)}.kv .v{font-family:var(--mono);color:var(--vir-bright)}
+.callout{border-left:3px solid var(--vir-bright);padding-left:14px;color:var(--muted);font-size:15px;line-height:1.5}
+.divider{height:1px;background:var(--line-soft);margin:4px 0}
+.note{font-family:var(--mono);font-size:11.5px;color:var(--soft);margin-top:4px}
+.step-badge{font-family:var(--mono);font-size:12px;color:#06120c;background:var(--vir-bright);
+  border-radius:6px;padding:3px 9px;font-weight:700}
+.fade-row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+
+/* page-frame visualization */
+.frameviz{display:flex;gap:10px;align-items:center;flex-wrap:wrap;font-family:var(--mono)}
+.cell{width:46px;height:46px;border:1.5px solid var(--line);border-radius:8px;
+  display:grid;place-items:center;font-size:18px;font-weight:600;color:var(--text);
+  background:var(--panel);transition:all .2s ease}
+.cell.in{border-color:var(--vir-bright);background:var(--panel-strong);box-shadow:0 0 12px var(--vir-glow)}
+.cell.fault{border-color:var(--amber);color:var(--amber)}
+.cell.empty{color:var(--soft);border-style:dashed}
+.arrow-lbl{color:var(--soft);font-size:13px}
+
+/* bar chart */
+.bars{display:flex;align-items:flex-end;gap:8px;height:200px;padding-top:18px}
+.barpair{flex:1;display:flex;gap:3px;align-items:flex-end;height:100%;position:relative}
+.bar{flex:1;border-radius:5px 5px 0 0;min-height:4px;transition:height .5s ease;position:relative}
+.bar.fifo{background:linear-gradient(180deg,var(--vir-bright),var(--vir-deep))}
+.bar.lru{background:linear-gradient(180deg,var(--amber),#9c6f3c)}
+.barpair .flbl{position:absolute;bottom:-22px;left:50%;transform:translateX(-50%);
+  font-family:var(--mono);font-size:11px;color:var(--soft)}
+.legend{display:flex;gap:18px;flex-wrap:wrap;font-family:var(--mono);font-size:12.5px;color:var(--muted);margin-top:28px}
+.legend i{width:12px;height:12px;border-radius:3px;display:inline-block;margin-right:7px;vertical-align:-1px}
+.legend i.fifo{background:var(--vir-bright)}.legend i.lru{background:var(--amber)}
+
+.nav{display:flex;align-items:center;justify-content:space-between;gap:16px;
+  padding:13px clamp(24px,4vw,52px);border-top:1px solid var(--line);
+  background:rgba(7,16,12,.6);backdrop-filter:blur(8px)}
+.dots{display:flex;gap:7px;flex-wrap:wrap;max-width:62vw}
+.dots button{width:9px;height:9px;border-radius:50%;border:none;padding:0;background:var(--line);transition:all .2s ease}
+.dots button.active{background:var(--vir-bright);box-shadow:0 0 10px var(--vir-glow);transform:scale(1.25)}
+.nav-arrows{display:flex;gap:10px;align-items:center}
+.nav-arrows .pct{font-family:var(--mono);font-size:12.5px;color:var(--soft);margin-right:6px}
+.arrow{width:42px;height:38px;border-radius:9px;border:1px solid var(--line);
+  background:var(--panel-strong);color:var(--vir-bright);font-size:17px;display:grid;place-items:center;transition:all .16s ease}
+.arrow:hover{background:var(--vir);color:#06120c;border-color:var(--vir)}
+.brand-mini{font-family:var(--mono);font-size:12px;color:var(--soft);letter-spacing:.06em}
+.brand-mini b{color:var(--vir-bright)}
+
+
+/* ---------- Rock-Paper-Scissors live arena ---------- */
+.arena{display:grid;grid-template-columns:1fr auto 1fr;gap:18px;align-items:center}
+.player-card{border:1px solid var(--line);background:var(--panel);border-radius:14px;
+  padding:18px 20px;text-align:center;box-shadow:var(--shadow);transition:all .2s ease}
+.player-card.active{border-color:var(--vir-bright);box-shadow:0 0 0 1px var(--vir-bright),0 18px 44px var(--vir-glow)}
+.player-card .pname{font-family:var(--mono);font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:var(--vir-bright)}
+.player-card .pthread{font-family:var(--mono);font-size:10.5px;color:var(--soft);margin-top:3px}
+.choice-badge{font-size:46px;margin:14px 0 6px;line-height:1;min-height:54px;display:grid;place-items:center}
+.choice-name{font-family:var(--mono);font-size:14px;color:var(--text);text-transform:capitalize;min-height:18px}
+.vs{font-family:var(--display);font-size:30px;color:var(--soft);font-weight:600}
+.verdict{margin-top:4px;text-align:center;font-family:var(--mono);font-size:15px;min-height:22px}
+.verdict.win1{color:var(--vir-bright)}.verdict.win2{color:var(--amber)}.verdict.draw{color:var(--muted)}
+
+.scoreboard{display:grid;grid-template-columns:repeat(4,1fr);gap:12px}
+.score-cell{border:1px solid var(--line);background:var(--panel);border-radius:11px;padding:12px 10px;text-align:center}
+.score-cell .lbl{font-family:var(--mono);font-size:10.5px;text-transform:uppercase;letter-spacing:.06em;color:var(--soft)}
+.score-cell .val{font-family:var(--display);font-size:30px;font-weight:600;color:var(--vir-bright);margin-top:4px;line-height:1}
+.score-cell.draw .val{color:var(--muted)}
+
+.controls{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.roundfeed{font-family:var(--mono);font-size:12.5px;line-height:1.65;color:#dcebe0;
+  background:var(--term-bg);border:1px solid var(--line);border-radius:11px;
+  padding:13px 15px;overflow:auto;min-height:0;white-space:pre-wrap}
+.roundfeed::-webkit-scrollbar{width:9px}.roundfeed::-webkit-scrollbar-thumb{background:var(--line);border-radius:8px}
+.roundfeed .w1{color:var(--vir-bright)}.roundfeed .w2{color:var(--amber)}.roundfeed .dr{color:var(--soft)}
+.progress{height:7px;border-radius:6px;background:var(--panel-strong);overflow:hidden;border:1px solid var(--line-soft)}
+.progress > i{display:block;height:100%;width:0;background:linear-gradient(90deg,var(--vir-deep),var(--vir-bright));transition:width .15s linear}
+
+.thread-lane{display:grid;gap:8px}
+.lane{display:flex;align-items:center;gap:10px;font-family:var(--mono);font-size:12px}
+.lane .tag2{min-width:78px;color:var(--vir-bright)}
+.lane .bar2{flex:1;height:22px;border-radius:6px;background:var(--panel);border:1px solid var(--line-soft);position:relative;overflow:hidden}
+.lane .bar2 > i{position:absolute;left:0;top:0;bottom:0;background:var(--panel-strong);border-right:2px solid var(--vir-bright);transition:width .12s linear}
+.state-pill{font-family:var(--mono);font-size:11px;padding:3px 9px;border-radius:999px;border:1px solid var(--line);color:var(--muted)}
+.state-pill.run{color:var(--vir-bright);border-color:var(--vir-bright)}
+.state-pill.wait{color:var(--amber);border-color:var(--amber)}
+
+</style>
+</head>
+<body>
+  <div class="deck">
+    <div class="slides">
+<section class="slide title-slide active">
+  <div class="brandline"><span></span>CSCI 310 &middot; Operating Systems<span></span></div>
+  <h1>Rock &middot; Paper<br>Scissors</h1>
+  <p class="sub">A threads project &mdash; two players, each a Java thread, play 1000 synchronized rounds using <code class="inl">synchronized</code>, <code class="inl">wait</code>, and <code class="inl">notifyAll</code>.</p>
+  <div class="title-meta">
+    <span class="tag">Two Threads</span>
+    <span class="tag">wait / notify</span>
+    <span class="tag">1000 Rounds</span>
+    <span class="tag">Live Demo</span>
+  </div>
+  <p class="title-hint">The <b style="color:var(--vir-bright)">live arena</b> on slide 9 runs the game in your browser &mdash; press <kbd>&rarr;</kbd> to begin.</p>
+</section>
+<section class="slide">
+  <div class="slide-head">
+      <div><p class="kicker">Overview</p><h2>The game and the goal</h2></div>
+      <div class="slide-no">02 / 13</div>
+    </div>
+  <div class="content two center">
+    <div class="panel glow">
+      <span class="tag">The rules</span>
+      <ul class="clean" style="margin-top:14px">
+        <li><b>Rock</b> beats scissors.</li>
+        <li><b>Scissors</b> beats paper.</li>
+        <li><b>Paper</b> beats rock.</li>
+        <li>Same object on both sides is a <b>draw</b>.</li>
+      </ul>
+    </div>
+    <div class="panel">
+      <span class="tag">The assignment</span>
+      <ul class="clean" style="margin-top:14px">
+        <li>Each player is a <b>thread</b>; the same instance runs all rounds.</li>
+        <li>Compare the two choices <b>for the same round, as they're generated</b> &mdash; never store in arrays for later.</li>
+        <li>Synchronize with <code class="inl">synchronized</code>, <code class="inl">wait</code>, <code class="inl">notify</code>.</li>
+        <li>Run &ge; 1000 rounds; the summary stats must <b>sum to the round count</b>.</li>
+      </ul>
+    </div>
+  </div>
+</section>
+<section class="slide">
+  <div class="slide-head">
+      <div><p class="kicker">The core challenge</p><h2>Two threads, one shared round</h2></div>
+      <div class="slide-no">03 / 13</div>
+    </div>
+  <div class="content two center">
+    <div class="grid" style="gap:14px">
+      <div class="panel">
+        <p>Both threads run <b>concurrently</b>. Without coordination, Player 1 could race ahead to round 5 while Player 2 is still on round 2 &mdash; comparing mismatched rounds, or judging a round twice.</p>
+      </div>
+      <div class="panel glow">
+        <p class="lead">The fix: a shared monitor.</p>
+        <p style="margin-top:8px">Each round, both threads deposit a choice into one <code class="inl">Game</code> object. The <b>second</b> to arrive judges that round once, then <code class="inl">notifyAll()</code> releases both to continue.</p>
+      </div>
+    </div>
+    <div class="panel" style="display:grid;align-content:center;gap:14px">
+      <div class="thread-lane">
+        <div class="lane"><span class="tag2">Player 1</span><span class="state-pill run">picks &amp; submits</span></div>
+        <div class="lane"><span class="tag2">Monitor</span><span class="state-pill wait">waits for both</span></div>
+        <div class="lane"><span class="tag2">Player 2</span><span class="state-pill run">picks &amp; submits</span></div>
+        <div class="divider" style="margin:6px 0"></div>
+        <div class="lane"><span class="tag2">Monitor</span><span class="state-pill run">judge &middot; record &middot; notifyAll</span></div>
+      </div>
+      <p class="callout">Both choices for round <i>k</i> are compared the instant the second one arrives &mdash; exactly as the assignment requires.</p>
+    </div>
+  </div>
+</section>
+<section class="slide">
+  <div class="slide-head">
+      <div><p class="kicker">Code &middot; the thread</p><h2>Each player is a thread</h2></div>
+      <div class="slide-no">04 / 13</div>
+    </div>
+  <div class="content split-code center">
+    <div class="grid">
+      
+    <div class="code-wrap code-small" style="min-height:0">
+      <div class="code-bar">
+        <span class="dot r"></span><span class="dot y"></span><span class="dot g"></span>
+        <span class="code-file">Player.java</span>
+        <span style="margin-left:auto;font-family:var(--mono);font-size:11px;color:var(--soft)">Java source</span>
+      </div>
+      <pre class="code" id="code-player"></pre>
+    </div>
+    <script type="text/plain" id="src-player">// A player is a thread. The SAME instance runs all rounds.
+class Player implements Runnable {
+    private final Game game;
+    private final int id;
+    private final Thread t;
+    private final Random rng = new Random();
+    private static final String[] CHOICES = {"rock","scissors","paper"};
+
+    Player(int id, Game game) {
+        this.id = id; this.game = game;
+        this.t = new Thread(this, "Player " + id);
+    }
+    void start() { t.start(); }
+    void join() throws InterruptedException { t.join(); }
+
+    public void run() {                        // each round: pick + submit
+        for (int round = 1; round <= game.getRounds(); round++) {
+            String choice = CHOICES[rng.nextInt(3)];
+            game.play(id, round, choice);       // compared as generated
+        }
+    }
+}</script>
+    </div>
+    <div class="grid" style="gap:13px;align-content:start">
+      <div class="panel">
+        <span class="tag">Reading the code</span>
+        <ul class="clean" style="margin-top:12px">
+          <li><code class="inl">Player implements Runnable</code> and wraps one <code class="inl">Thread</code>.</li>
+          <li>The <b>same instance</b> loops over all rounds &mdash; no new thread per round.</li>
+          <li>Each round it picks randomly, then calls <code class="inl">game.play(...)</code>, which blocks until the round is judged.</li>
+        </ul>
+      </div>
+      <div class="panel">
+        <p class="note">The choice is generated and immediately handed to the shared monitor for comparison &mdash; values are never stored for later.</p>
+      </div>
+    </div>
+  </div>
+</section>
+<section class="slide">
+  <div class="slide-head">
+      <div><p class="kicker">Code &middot; synchronization</p><h2>The shared monitor</h2></div>
+      <div class="slide-no">05 / 13</div>
+    </div>
+  <div class="content split-code center">
+    <div class="grid">
+      
+    <div class="code-wrap code-small" style="min-height:0">
+      <div class="code-bar">
+        <span class="dot r"></span><span class="dot y"></span><span class="dot g"></span>
+        <span class="code-file">Game.java</span>
+        <span style="margin-left:auto;font-family:var(--mono);font-size:11px;color:var(--soft)">Java source</span>
+      </div>
+      <pre class="code" id="code-game"></pre>
+    </div>
+    <script type="text/plain" id="src-game">// Game is the shared monitor used by both player threads.
+// The SECOND player to arrive each round judges it once, updates the
+// statistics, and releases both players. synchronized / wait / notifyAll
+// guarantee the two choices compared are always from the SAME round.
+class Game {
+    private String choice1 = null, choice2 = null;
+    private int arrived = 0;       // players submitted this round
+    private int judgedRound = 0;   // last round already judged
+    private int draws=0, scissorsWins=0, rockWins=0, paperWins=0;
+
+    synchronized void play(int player, int round, String choice) {
+        if (player == 1) choice1 = choice; else choice2 = choice;
+        arrived++;
+        if (arrived == 2) {                 // second arrival -> judge now
+            judge(round);
+            arrived = 0; choice1 = null; choice2 = null;
+            judgedRound = round;
+            notifyAll();                    // wake the first player
+        } else {                            // first arrival -> wait
+            while (judgedRound < round) {
+                try { wait(); } catch (InterruptedException e) { return; }
+            }
+        }
+    }
+}</script>
+    </div>
+    <div class="grid" style="gap:13px;align-content:start">
+      <div class="panel glow">
+        <span class="tag">wait / notifyAll</span>
+        <ul class="clean" style="margin-top:12px">
+          <li>The method is <code class="inl">synchronized</code> &mdash; only one thread inside at a time.</li>
+          <li>First arrival <code class="inl">wait()</code>s until its round is judged.</li>
+          <li>Second arrival judges, resets, and <code class="inl">notifyAll()</code> wakes the waiter.</li>
+        </ul>
+      </div>
+      <div class="panel">
+        <p class="note">The <code class="inl">while (judgedRound &lt; round)</code> guard (not an <code class="inl">if</code>) protects against spurious wake-ups &mdash; the textbook-correct way to use <code class="inl">wait</code>.</p>
+      </div>
+    </div>
+  </div>
+</section>
+<section class="slide">
+  <div class="slide-head">
+      <div><p class="kicker">Code &middot; judging</p><h2>Counting so the totals add up</h2></div>
+      <div class="slide-no">06 / 13</div>
+    </div>
+  <div class="content split-code center">
+    <div class="grid">
+      
+    <div class="code-wrap code-small" style="min-height:0">
+      <div class="code-bar">
+        <span class="dot r"></span><span class="dot y"></span><span class="dot g"></span>
+        <span class="code-file">Game.java &amp;mdash; judge()</span>
+        <span style="margin-left:auto;font-family:var(--mono);font-size:11px;color:var(--soft)">Java source</span>
+      </div>
+      <pre class="code" id="code-judge"></pre>
+    </div>
+    <script type="text/plain" id="src-judge">// Each round increments EXACTLY ONE counter, so the four statistics
+// always sum to the number of rounds played.
+private void judge(int round) {
+    String result;
+    if (choice1.equals(choice2)) {
+        draws++;
+        result = "Draw";
+    } else if (beats(choice1, choice2)) {
+        result = "Player 1 wins";
+        record(choice1);
+    } else {
+        result = "Player 2 wins";
+        record(choice2);
+    }
+    System.out.println("Round " + round + ": Player 1 = " + choice1
+            + ", Player 2 = " + choice2 + "  ->  " + result);
+}
+
+private boolean beats(String a, String b) {
+    return (a.equals("rock")     && b.equals("scissors")) ||
+           (a.equals("scissors") && b.equals("paper"))    ||
+           (a.equals("paper")    && b.equals("rock"));
+}</script>
+    </div>
+    <div class="grid" style="gap:13px;align-content:start">
+      <div class="panel">
+        <span class="tag">One count per round</span>
+        <ul class="clean" style="margin-top:12px">
+          <li>Each round increments <b>exactly one</b> of draws / scissors / rock / paper.</li>
+          <li>So the four totals always <b>sum to the number of rounds</b>.</li>
+          <li><code class="inl">beats(a,b)</code> encodes the three winning relationships.</li>
+        </ul>
+      </div>
+      <div class="panel">
+        <p class="note">This is the heart of the fix: the original code never counted losses and judged each round twice, so its statistics summed to far less than 1000.</p>
+      </div>
+    </div>
+  </div>
+</section>
+<section class="slide">
+  <div class="slide-head">
+      <div><p class="kicker">Code &middot; main</p><h2>Start both, join both, summarize</h2></div>
+      <div class="slide-no">07 / 13</div>
+    </div>
+  <div class="content split-code center">
+    <div class="grid">
+      
+    <div class="code-wrap code-small" style="min-height:0">
+      <div class="code-bar">
+        <span class="dot r"></span><span class="dot y"></span><span class="dot g"></span>
+        <span class="code-file">RockPaperScissors.java</span>
+        <span style="margin-left:auto;font-family:var(--mono);font-size:11px;color:var(--soft)">Java source</span>
+      </div>
+      <pre class="code" id="code-main"></pre>
+    </div>
+    <script type="text/plain" id="src-main">public static void main(String[] args) {
+    int rounds = 1000;
+    Game game = new Game(rounds);
+    Player p1 = new Player(1, game);
+    Player p2 = new Player(2, game);
+
+    p1.start();                 // start both threads
+    p2.start();
+
+    try { p1.join(); p2.join(); }   // wait for BOTH to finish...
+    catch (InterruptedException e) {}
+
+    game.printSummary();            // ...then print the summary
+}</script>
+    </div>
+    <div class="grid" style="gap:13px;align-content:start">
+      <div class="panel glow">
+        <span class="tag">join() matters</span>
+        <p style="margin-top:10px">Both threads are started, then <code class="inl">p1.join()</code> and <code class="inl">p2.join()</code> make <code class="inl">main</code> <b>wait for both to finish</b> before printing the summary.</p>
+      </div>
+      <div class="panel">
+        <p class="note">In the original, the summary printed from inside a thread before the other finished &mdash; so the banner appeared mid-game and the counts were incomplete. Joining fixes the ordering.</p>
+      </div>
+    </div>
+  </div>
+</section>
+<section class="slide">
+  <div class="slide-head">
+      <div><p class="kicker">The fix</p><h2>What was wrong &mdash; and corrected</h2></div>
+      <div class="slide-no">08 / 13</div>
+    </div>
+  <div class="content two center">
+    <div class="grid" style="gap:14px">
+      <div class="panel glow">
+        <span class="tag">Bug 1 &middot; totals don't add up</span>
+        <p style="margin-top:10px">The original summary summed to <b style="color:var(--amber)">~650</b>, not 1000. Losses were never counted, and <code class="inl">getResult()</code> ran <b>twice</b> per round, double-counting wins.</p>
+      </div>
+      <div class="panel">
+        <span class="tag">Bug 2 &middot; broken ordering</span>
+        <p style="margin-top:10px">The summary and "END" banner printed <b>before</b> the game finished &mdash; the two threads weren't joined, so output raced.</p>
+      </div>
+    </div>
+    <div class="grid" style="gap:14px">
+      <div class="panel">
+        <span class="tag">The correction</span>
+        <ul class="clean" style="margin-top:10px">
+          <li>One counter incremented <b>per round</b> &rarr; totals sum to n.</li>
+          <li>Each round judged <b>once</b>, by the second arriver.</li>
+          <li><code class="inl">join()</code> both threads before the summary.</li>
+          <li>A <code class="inl">while</code>-guarded <code class="inl">wait</code> keeps rounds paired.</li>
+        </ul>
+      </div>
+      <div class="panel" style="display:grid;place-items:center">
+        <div style="text-align:center">
+          <div class="big-num">1000</div>
+          <p class="note" style="margin-top:6px">draws + scissors + rock + paper<br>now always equals the round count</p>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+<section class="slide">
+  <div class="slide-head">
+      <div><p class="kicker">Try it yourself</p><h2>Live game &mdash; running in your browser</h2></div>
+      <div class="slide-no">09 / 13</div>
+    </div>
+  <div class="content" style="grid-template-rows:auto auto 1fr;gap:16px">
+    <div class="arena">
+      <div class="player-card" id="pc1">
+        <div class="pname">Player 1</div><div class="pthread">Thread "Player 1"</div>
+        <div class="choice-badge" id="badge1">&#129310;</div>
+        <div class="choice-name" id="name1">ready</div>
+      </div>
+      <div style="text-align:center">
+        <div class="vs">vs</div>
+        <div class="verdict" id="verdict">&mdash;</div>
+      </div>
+      <div class="player-card" id="pc2">
+        <div class="pname">Player 2</div><div class="pthread">Thread "Player 2"</div>
+        <div class="choice-badge" id="badge2">&#9995;</div>
+        <div class="choice-name" id="name2">ready</div>
+      </div>
+    </div>
+    <div class="grid" style="gap:10px">
+      <div class="controls">
+        <button class="btn run" id="rps-step">&#9654; Play one round</button>
+        <button class="btn" id="rps-auto">&#9193; Auto-play</button>
+        <button class="btn" id="rps-1000">&#9889; Run 1000 rounds</button>
+        <button class="btn" id="rps-reset">&#8635; Reset</button>
+        <span class="state-pill" id="rps-round" style="margin-left:auto">round 0 / 1000</span>
+      </div>
+      <div class="progress"><i id="rps-prog"></i></div>
+      <div class="scoreboard">
+        <div class="score-cell draw"><div class="lbl">Draws</div><div class="val" id="s-draw">0</div></div>
+        <div class="score-cell"><div class="lbl">Scissors won</div><div class="val" id="s-sci">0</div></div>
+        <div class="score-cell"><div class="lbl">Rock won</div><div class="val" id="s-rock">0</div></div>
+        <div class="score-cell"><div class="lbl">Paper won</div><div class="val" id="s-paper">0</div></div>
+      </div>
+    </div>
+    <div class="roundfeed" id="rps-feed"><span class="dr">Press <b>Play one round</b> to step through, <b>Auto-play</b> to watch, or <b>Run 1000 rounds</b> for the full summary. This is the same logic as the Java threads &mdash; each round judged once, totals always sum to the round count.</span></div>
+  </div>
+</section>
+<section class="slide">
+  <div class="slide-head">
+      <div><p class="kicker">Results</p><h2>Sample summary &mdash; 1000 rounds</h2></div>
+      <div class="slide-no">10 / 13</div>
+    </div>
+  <div class="content center" style="gap:16px">
+    <div class="panel" style="padding:8px 18px 16px">
+      <table class="cmp">
+        <thead><tr><th>Statistic</th><th>Count</th><th>Share of 1000</th></tr></thead>
+        <tbody>
+          <tr><td class="fr">Draws</td><td class="num">335</td><td class="num">33.5%</td></tr>
+          <tr><td class="fr">Scissors won</td><td class="num">219</td><td class="num">21.9%</td></tr>
+          <tr><td class="fr">Rock won</td><td class="num">230</td><td class="num">23.0%</td></tr>
+          <tr><td class="fr">Paper won</td><td class="num">216</td><td class="num">21.6%</td></tr>
+          <tr><td class="fr" style="color:var(--vir-bright)">Total</td><td class="num" style="color:var(--vir-bright)">1000</td><td class="num" style="color:var(--vir-bright)">100%</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <div class="two" style="display:grid;gap:16px">
+      <div class="panel"><p><b class="lead">The totals sum to 1000</b> &mdash; the key correctness check the assignment calls for. Each round contributes exactly one outcome.</p></div>
+      <div class="panel"><p class="note">With three equally likely choices, draws occur about a third of the time, and the three winning objects split the rest roughly evenly. Exact counts vary per run (the demo above is live).</p></div>
+    </div>
+  </div>
+</section>
+<section class="slide">
+  <div class="slide-head">
+      <div><p class="kicker">Under the hood</p><h2>One round, step by step</h2></div>
+      <div class="slide-no">11 / 13</div>
+    </div>
+  <div class="content center" style="gap:14px">
+    <div class="panel" style="padding:22px 26px">
+      <div class="thread-lane" style="gap:12px">
+        <div class="lane"><span class="step-badge">1</span><span style="color:var(--muted)">Player 1 enters <code class="inl">play()</code>, stores <b>rock</b>, <code class="inl">arrived = 1</code>, then <code class="inl">wait()</code>s.</span></div>
+        <div class="lane"><span class="step-badge">2</span><span style="color:var(--muted)">Player 2 enters <code class="inl">play()</code>, stores <b>scissors</b>, <code class="inl">arrived = 2</code>.</span></div>
+        <div class="lane"><span class="step-badge">3</span><span style="color:var(--muted)">Player 2 judges: rock beats scissors &rarr; <b>Player 1 wins</b>, <code class="inl">rockWins++</code>.</span></div>
+        <div class="lane"><span class="step-badge">4</span><span style="color:var(--muted)">Player 2 clears the slots, sets <code class="inl">judgedRound</code>, calls <code class="inl">notifyAll()</code>.</span></div>
+        <div class="lane"><span class="step-badge">5</span><span style="color:var(--muted)">Player 1 wakes, sees its round was judged, and proceeds to the next round.</span></div>
+      </div>
+    </div>
+    <div class="callout">Because the monitor is <code class="inl">synchronized</code>, steps 1&ndash;5 never interleave incorrectly. The <code class="inl">while</code> loop around <code class="inl">wait()</code> re-checks the condition after every wake-up, so a spurious notification can't slip a thread through early.</div>
+  </div>
+</section>
+<section class="slide">
+  <div class="slide-head">
+      <div><p class="kicker">Deliverables</p><h2>What to turn in</h2></div>
+      <div class="slide-no">12 / 13</div>
+    </div>
+  <div class="content two center">
+    <div class="panel glow">
+      <span class="tag">Report (Word / PDF)</span>
+      <ul class="clean" style="margin-top:14px">
+        <li>Your <b>starID</b>.</li>
+        <li>A discussion of key design aspects.</li>
+        <li>Screenshots demonstrating the requirements are met.</li>
+        <li>A readable listing of the program.</li>
+        <li>A user manual explaining how to run it.</li>
+      </ul>
+    </div>
+    <div class="panel">
+      <span class="tag">Separate files</span>
+      <ul class="clean" style="margin-top:14px">
+        <li>The <b>.java</b> and <b>.class</b> files, so the grader can run them.</li>
+        <li>A copy in your Coursefile <code class="inl">Project</code> folder.</li>
+      </ul>
+      <div class="divider" style="margin:14px 0"></div>
+      <p class="note">Run with <code class="inl">javac RockPaperScissors.java</code> then <code class="inl">java RockPaperScissors</code>. Compatible with Java 1.8.0_162.</p>
+    </div>
+  </div>
+</section>
+<section class="slide title-slide">
+  <div class="brandline"><span></span>Project &middot; Complete<span></span></div>
+  <h1>Thank you</h1>
+  <p class="sub">Two threads, one shared monitor, a thousand fair rounds &mdash; synchronized with <code class="inl">wait</code> and <code class="inl">notifyAll</code>, and demonstrated live in this deck.</p>
+  <div class="title-meta">
+    <span class="tag">synchronized</span>
+    <span class="tag">wait / notifyAll</span>
+    <span class="tag">totals = rounds</span>
+  </div>
+  <p class="title-hint">Press <kbd>&larr;</kbd> <kbd>&rarr;</kbd> to navigate &middot; revisit slide 9 to play again.</p>
+</section>
+    </div>
+    <nav class="nav">
+      <span class="brand-mini">CSCI&nbsp;310 &middot; <b>RPS&nbsp;Threads</b></span>
+      <div class="dots" id="dots"></div>
+      <div class="nav-arrows">
+        <span class="pct" id="pct">1 / 13</span>
+        <button class="arrow" id="prev" aria-label="Previous slide">&#8592;</button>
+        <button class="arrow" id="next" aria-label="Next slide">&#8594;</button>
+      </div>
+    </nav>
+  </div>
+  <script>
+
+// ====================== Slide navigation ======================
+const slides = Array.from(document.querySelectorAll('.slide'));
+const dotsWrap = document.getElementById('dots');
+const pct = document.getElementById('pct');
+let current = 0;
+
+slides.forEach((_, i) => {
+  const b = document.createElement('button');
+  b.setAttribute('aria-label', 'Go to slide ' + (i + 1));
+  b.addEventListener('click', () => go(i));
+  dotsWrap.appendChild(b);
+});
+const dots = Array.from(dotsWrap.children);
+
+function go(n) {
+  current = Math.max(0, Math.min(slides.length - 1, n));
+  slides.forEach((s, i) => s.classList.toggle('active', i === current));
+  dots.forEach((d, i) => d.classList.toggle('active', i === current));
+  pct.textContent = (current + 1) + ' / ' + slides.length;
+  if (current !== 8) stopAuto();   // pause the arena when leaving its slide
+}
+document.getElementById('prev').addEventListener('click', () => go(current - 1));
+document.getElementById('next').addEventListener('click', () => go(current + 1));
+document.addEventListener('keydown', (e) => {
+  const tag = (e.target && e.target.tagName) || '';
+  if (tag === 'TEXTAREA' || tag === 'INPUT') return;
+  if (['ArrowRight', 'PageDown', ' '].includes(e.key)) { e.preventDefault(); go(current + 1); }
+  else if (['ArrowLeft', 'PageUp'].includes(e.key)) { e.preventDefault(); go(current - 1); }
+  else if (e.key === 'Home') go(0);
+  else if (e.key === 'End') go(slides.length - 1);
+});
+// (initial go(0) is called at the very end, after game state is declared)
+
+// ====================== Java syntax highlighter ======================
+const JAVA_KW = new Set(('class interface implements extends public private protected static ' +
+  'final void int double float char boolean long short byte return if else for while do switch ' +
+  'case break continue new this super try catch finally throw throws synchronized volatile ' +
+  'transient native abstract import package true false null instanceof enum').split(' '));
+
+function escapeHtml(s){ return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
+
+function highlightJava(src){
+  let out='', i=0; const n=src.length;
+  while(i<n){
+    const c=src[i];
+    // line comment
+    if(c==='/' && src[i+1]==='/'){ let j=i; while(j<n && src[j]!=='\n') j++;
+      out+='<span class="tok-com">'+escapeHtml(src.slice(i,j))+'</span>'; i=j; continue; }
+    // block comment
+    if(c==='/' && src[i+1]==='*'){ let j=i+2; while(j<n && !(src[j]==='*'&&src[j+1]==='/')) j++; j=Math.min(n,j+2);
+      out+='<span class="tok-com">'+escapeHtml(src.slice(i,j))+'</span>'; i=j; continue; }
+    // string
+    if(c==='"'){ let j=i+1; while(j<n && src[j]!=='"'){ if(src[j]==='\\') j++; j++; } j=Math.min(n,j+1);
+      out+='<span class="tok-str">'+escapeHtml(src.slice(i,j))+'</span>'; i=j; continue; }
+    // char
+    if(c==="'"){ let j=i+1; while(j<n && src[j]!=="'"){ if(src[j]==='\\') j++; j++; } j=Math.min(n,j+1);
+      out+='<span class="tok-str">'+escapeHtml(src.slice(i,j))+'</span>'; i=j; continue; }
+    // number
+    if(/[0-9]/.test(c)){ let j=i; while(j<n && /[0-9.]/.test(src[j])) j++;
+      out+='<span class="tok-num">'+escapeHtml(src.slice(i,j))+'</span>'; i=j; continue; }
+    // word
+    if(/[A-Za-z_]/.test(c)){ let j=i; while(j<n && /[A-Za-z0-9_]/.test(src[j])) j++;
+      const w=src.slice(i,j); let k=j; while(k<n && src[k]===' ') k++;
+      if(JAVA_KW.has(w)) out+='<span class="tok-kw">'+escapeHtml(w)+'</span>';
+      else if(src[k]==='(') out+='<span class="tok-fn">'+escapeHtml(w)+'</span>';
+      else if(/^[A-Z]/.test(w)) out+='<span class="tok-fn">'+escapeHtml(w)+'</span>';
+      else out+=escapeHtml(w);
+      i=j; continue; }
+    out+=escapeHtml(c); i++;
+  }
+  return out;
+}
+document.querySelectorAll('pre.code').forEach(pre=>{
+  const id=pre.id.replace('code-','');
+  const el=document.getElementById('src-'+id);
+  if(el) pre.innerHTML=highlightJava(el.textContent);
+});
+
+// ====================== Live Rock-Paper-Scissors arena ======================
+// Faithful JS port of the Java threads program: each round both "players"
+// pick, the round is judged once, exactly one counter increments -> the four
+// totals always sum to the number of rounds (identical semantics to the Java).
+const ROUNDS = 1000;
+const GLYPH = { rock:'\u270A', paper:'\u270B', scissors:'\u270C\uFE0F' };
+const CHOICES = ['rock','scissors','paper'];
+function rpsPick(){ return CHOICES[Math.floor(Math.random()*3)]; }
+function rpsBeats(a,b){
+  return (a==='rock'&&b==='scissors')||(a==='scissors'&&b==='paper')||(a==='paper'&&b==='rock');
+}
+
+const G = { round:0, draws:0, sci:0, rock:0, paper:0, auto:null };
+
+const $ = id => document.getElementById(id);
+function rpsRender(c1, c2, verdict, vclass){
+  if(c1){ $('badge1').textContent = GLYPH[c1]; $('name1').textContent = c1; }
+  if(c2){ $('badge2').textContent = GLYPH[c2]; $('name2').textContent = c2; }
+  if(verdict !== undefined){
+    const v=$('verdict'); v.textContent=verdict; v.className='verdict '+(vclass||'');
+  }
+  $('s-draw').textContent=G.draws; $('s-sci').textContent=G.sci;
+  $('s-rock').textContent=G.rock; $('s-paper').textContent=G.paper;
+  $('rps-round').textContent='round '+G.round+' / '+ROUNDS;
+  $('rps-prog').style.width=(100*G.round/ROUNDS)+'%';
+}
+function rpsFeed(line, cls){
+  const feed=$('rps-feed');
+  if(G.round===1) feed.innerHTML='';
+  const span=document.createElement('div');
+  span.innerHTML=line; if(cls) span.className=cls;
+  feed.appendChild(span);
+  feed.scrollTop=feed.scrollHeight;
+}
+
+// play exactly one round (the "second thread arrives and judges" step)
+function rpsOneRound(showFeed){
+  if(G.round>=ROUNDS) return false;
+  G.round++;
+  const c1=rpsPick(), c2=rpsPick();
+  let verdict, vclass, feedCls;
+  if(c1===c2){ G.draws++; verdict='Draw'; vclass='draw'; feedCls='dr'; }
+  else if(rpsBeats(c1,c2)){ verdict='Player 1 wins'; vclass='win1'; feedCls='w1';
+    if(c1==='scissors')G.sci++; else if(c1==='rock')G.rock++; else G.paper++; }
+  else { verdict='Player 2 wins'; vclass='win2'; feedCls='w2';
+    if(c2==='scissors')G.sci++; else if(c2==='rock')G.rock++; else G.paper++; }
+  // toggle the active-card highlight to suggest alternating thread turns
+  $('pc1').classList.toggle('active', true);
+  $('pc2').classList.toggle('active', true);
+  rpsRender(c1,c2,verdict,vclass);
+  if(showFeed!==false)
+    rpsFeed('Round '+G.round+': Player 1 = '+c1+', Player 2 = '+c2+'  &rarr;  '+verdict, feedCls);
+  if(G.round>=ROUNDS){ rpsSummary(); return false; }
+  return true;
+}
+function rpsSummary(){
+  const total=G.draws+G.sci+G.rock+G.paper;
+  rpsFeed('&mdash;'); 
+  rpsFeed('Summary: draws='+G.draws+', scissors='+G.sci+', rock='+G.rock+', paper='+G.paper, 'w1');
+  rpsFeed('Total = '+total+(total===ROUNDS?'  \u2713 equals '+ROUNDS:'  mismatch'), 'w1');
+}
+function stopAuto(){ if(typeof G!=='undefined' && G.auto){ clearInterval(G.auto); G.auto=null; const b=$('rps-auto'); if(b) b.textContent='\u23E9 Auto-play'; } }
+function rpsReset(){
+  stopAuto();
+  G.round=0; G.draws=0; G.sci=0; G.rock=0; G.paper=0;
+  $('badge1').textContent=GLYPH.rock; $('badge2').textContent=GLYPH.paper;
+  $('name1').textContent='ready'; $('name2').textContent='ready';
+  $('pc1').classList.remove('active'); $('pc2').classList.remove('active');
+  rpsRender(null,null,'\u2014','');
+  $('rps-feed').innerHTML='<span class="dr">Reset. Press <b>Play one round</b>, <b>Auto-play</b>, or <b>Run 1000 rounds</b>.</span>';
+}
+
+// wire up the controls (guard: arena only exists on its slide)
+if($('rps-step')){
+  $('rps-step').addEventListener('click', ()=>{ stopAuto(); rpsOneRound(true); });
+  $('rps-auto').addEventListener('click', ()=>{
+    if(G.auto){ stopAuto(); return; }
+    $('rps-auto').textContent='\u23F8 Pause';
+    G.auto=setInterval(()=>{ if(!rpsOneRound(true)) stopAuto(); }, 220);
+  });
+  $('rps-1000').addEventListener('click', ()=>{
+    stopAuto();
+    if(G.round>=ROUNDS) rpsReset();
+    // run remaining rounds without per-round feed spam, then summarize
+    const feed=$('rps-feed'); feed.innerHTML='<span class="dr">Running '+ROUNDS+' rounds...</span>';
+    let last1,last2,lastV,lastVc;
+    while(G.round<ROUNDS){
+      G.round++;
+      const c1=rpsPick(), c2=rpsPick();
+      if(c1===c2){ G.draws++; lastV='Draw'; lastVc='draw'; }
+      else if(rpsBeats(c1,c2)){ lastV='Player 1 wins'; lastVc='win1';
+        if(c1==='scissors')G.sci++; else if(c1==='rock')G.rock++; else G.paper++; }
+      else { lastV='Player 2 wins'; lastVc='win2';
+        if(c2==='scissors')G.sci++; else if(c2==='rock')G.rock++; else G.paper++; }
+      last1=c1; last2=c2;
+    }
+    $('pc1').classList.add('active'); $('pc2').classList.add('active');
+    rpsRender(last1,last2,lastV,lastVc);
+    feed.innerHTML='';
+    rpsFeed('Ran '+ROUNDS+' rounds. Last round '+ROUNDS+': Player 1 = '+last1+', Player 2 = '+last2+'  &rarr;  '+lastV, lastVc==='win1'?'w1':(lastVc==='win2'?'w2':'dr'));
+    rpsSummary();
+  });
+  $('rps-reset').addEventListener('click', rpsReset);
+}
+
+// everything is defined now — show the first slide
+go(0);
+
+  </script>
+</body>
+</html>
